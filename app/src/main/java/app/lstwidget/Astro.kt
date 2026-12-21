@@ -74,6 +74,9 @@ object Astro {
         return p2(z.hour) + ":" + p2(z.minute)
     }
 
+    /** Fase bulan 0..1 (0 = baru, 0.5 = purnama), dari siklus sinodik rata-rata. */
+    fun moonPhase(jd: Double): Double = mod(jd - 2451550.1, 29.530588853) / 29.530588853
+
     fun moonInfo(jd: Double): String {
         val syn = 29.530588853
         val age = mod(jd - 2451550.1, syn)
@@ -148,7 +151,7 @@ object Astro {
             val dH = mod(s.raH - lst, 24.0) / 1.00273790935        // jam sideris -> jam matahari
             val t = now + (dH * 3600000.0).toLong()
             val a = Math.round(alt).toInt()
-            s.name.padEnd(9) + (if (a >= 0) "+" else "") + a + "° | transit " + hm(t)
+            s.name.padEnd(10) + (if (a >= 0) "+" else "") + a + "° | transit " + hm(t)
         }
     }
 
@@ -157,7 +160,8 @@ object Astro {
 
     class Slow(
         val local: String, val sunset: String, val dark: String, val moon: String,
-        val objs: String, val sunl: String, val stars: String, val earthLonRad: Double
+        val objs: String, val sunl: String, val stars: String, val earthLonRad: Double,
+        val moonPh: Double
     )
 
     /** Info yang cukup di-update sekali per menit. */
@@ -173,7 +177,8 @@ object Astro {
             local = local,
             sunset = "SET " + hm(ev.sunset),
             dark = "DARK " + hm(ev.dusk) + "–" + hm(ev.dawn),
-            moon = "MOON " + moonInfo(jd),
+            moon = Math.round((1 - cos(2 * Math.PI * moonPhase(jd))) / 2 * 100).toString() + "%",
+            moonPh = moonPhase(jd),
             objs = bestAt21(now, lat, lon),
             sunl = sunl,
             stars = starsInfo(now, lat, lon),

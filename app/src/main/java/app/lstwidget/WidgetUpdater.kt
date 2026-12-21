@@ -45,6 +45,8 @@ object WidgetUpdater {
         val lst = Astro.lstHours(gmst, lon)
         val slow = Astro.slow(now, lat, lon)
         val bmp = Orbit.draw(jd, pal)
+        val waxing = slow.moonPh < 0.5
+        val moonBmp = MoonIcon.draw(slow.moonPh, waxing != (lat < 0), pal)   // belahan selatan: sisi terang terbalik
 
         for (id in all) {
             val opt = m.getAppWidgetOptions(id)
@@ -72,6 +74,11 @@ object WidgetUpdater {
             rv.setTextViewText(R.id.dark, slow.dark)
             rv.setTextViewText(R.id.moon, slow.moon)
             rv.setImageViewBitmap(R.id.orbit, bmp)
+            rv.setImageViewBitmap(R.id.moonIcon, moonBmp)
+            if (Build.VERSION.SDK_INT >= 31) {
+                rv.setViewLayoutWidth(R.id.moonIcon, 12f * s, TypedValue.COMPLEX_UNIT_DIP)
+                rv.setViewLayoutHeight(R.id.moonIcon, 12f * s, TypedValue.COMPLEX_UNIT_DIP)
+            }
 
             val clock = if (compact) minOf(0.56f * h, 0.15f * w) else minOf(0.34f * h, 0.16f * w)
             size(R.id.lstHM, clock)
@@ -101,7 +108,7 @@ object WidgetUpdater {
             vis(R.id.stars, !compact)
             vis(R.id.season, !compact)
 
-            val orbitDp = if (compact) 0.7f * h else minOf(0.42f * h, 0.24f * w)
+            val orbitDp = if (compact) 0.7f * h else minOf(0.52f * h, 0.27f * w)
             if (Build.VERSION.SDK_INT >= 31) {
                 rv.setViewLayoutWidth(R.id.orbit, orbitDp, TypedValue.COMPLEX_UNIT_DIP)
                 rv.setViewLayoutHeight(R.id.orbit, orbitDp, TypedValue.COMPLEX_UNIT_DIP)

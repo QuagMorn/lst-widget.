@@ -44,7 +44,7 @@ object WidgetUpdater {
         val gmst = Astro.gmstHours(jd)
         val lst = Astro.lstHours(gmst, lon)
         val slow = Astro.slow(now, lat, lon)
-        val bmp = Orbit.draw(slow.earthLonRad, pal)
+        val bmp = Orbit.draw(jd, pal)
 
         for (id in all) {
             val opt = m.getAppWidgetOptions(id)
@@ -101,7 +101,7 @@ object WidgetUpdater {
             vis(R.id.stars, !compact)
             vis(R.id.season, !compact)
 
-            val orbitDp = if (compact) 0.7f * h else minOf(0.38f * h, 0.22f * w)
+            val orbitDp = if (compact) 0.7f * h else minOf(0.42f * h, 0.24f * w)
             if (Build.VERSION.SDK_INT >= 31) {
                 rv.setViewLayoutWidth(R.id.orbit, orbitDp, TypedValue.COMPLEX_UNIT_DIP)
                 rv.setViewLayoutHeight(R.id.orbit, orbitDp, TypedValue.COMPLEX_UNIT_DIP)

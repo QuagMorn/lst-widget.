@@ -1,0 +1,135 @@
+package app.lstwidget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.util.TypedValue
+import android.view.View
+import android.widget.RemoteViews
+
+object WidgetUpdater {
+    const val ACTION_TOGGLE = "app.lstwidget.TOGGLE_COLOR"
+
+    @Volatile
+    private var lastMinute = -1L
+
+    private fun ids(ctx: Context, m: AppWidgetManager): IntArray =
+        m.getAppWidgetIds(ComponentName(ctx, LstWidgetProvider::class.java))
+
+    fun hasWidgets(ctx: Context): Boolean = ids(ctx, AppWidgetManager.getInstance(ctx)).isNotEmpty()
+
+    private fun applyTime(rv: RemoteViews, lstH: Double, gmstH: Double) {
+        val l = Astro.hms(lstH)
+        val g = Astro.hms(gmstH)
+        rv.setTextViewText(R.id.lstHM, l.first + ":" + l.second)
+        rv.setTextViewText(R.id.lstS, ":" + l.third)
+        rv.setTextViewText(R.id.gmst, "GMST: " + g.first + ":" + g.second + ":" + g.third)
+    }
+
+    /** Update lengkap (sekali per menit, saat ganti warna/ukuran/lokasi). */
+    fun full(ctx: Context) {
+        val m = AppWidgetManager.getInstance(ctx)
+        val all = ids(ctx, m)
+        if (all.isEmpty()) return
+
+        val now = System.currentTimeMillis()
+        lastMinute = now / 60000
+        val lon = Prefs.lon(ctx)
+        val lat = Prefs.lat(ctx)
+        val pal = Themes.palette(Prefs.mode(ctx))
+        val jd = Astro.julianDate(now)
+        val gmst = Astro.gmstHours(jd)
+        val lst = Astro.lstHours(gmst, lon)
+        val slow = Astro.slow(now, lat, lon)
+        val bmp = Orbit.draw(slow.earthLonRad, pal)
+
+        for (id in all) {
+            val opt = m.getAppWidgetOptions(id)
+            var w = opt.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+            var h = opt.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+            if (w <= 0) w = 360
+            if (h <= 0) h = 180
+            val s = minOf(w / 360f, h / 180f).coerceIn(0.5f, 2.2f)
+            val compact = w.toFloat() / h > 3f       // widget 4x1: ringkas
+
+            val rv = RemoteViews(ctx.packageName, R.layout.widget_lst)
+            applyTime(rv, lst, gmst)
+
+            fun size(viewId: Int, dp: Float) = rv.setTextViewTextSize(viewId, TypedValue.COMPLEX_UNIT_DIP, dp)
+            fun color(viewId: Int, a: Float) = rv.setTextColor(viewId, Themes.withAlpha(pal.c, a))
+            fun vis(viewId: Int, show: Boolean) = rv.setViewVisibility(viewId, if (show) View.VISIBLE else View.GONE)
+
+            rv.setTextViewText(R.id.label, "LST (" + Prefs.name(ctx) + ")")
+            rv.setTextViewText(R.id.season, "Best at 21:00")
+            rv.setTextViewText(R.id.objs, slow.objs)
+            rv.setTextViewText(R.id.sunl, slow.sunl)
+            rv.setTextViewText(R.id.local, slow.local)
+            rv.setTextViewText(R.id.sunset, slow.sunset)
+            rv.setTextViewText(R.id.dark, slow.dark)
+            rv.setTextViewText(R.id.moon, slow.moon)
+            rv.setImageViewBitmap(R.id.orbit, bmp)
+
+            val clock = if (compact) minOf(0.56f * h, 0.15f * w) else minOf(0.34f * h, 0.16f * w)
+            size(R.id.lstHM, clock)
+            size(R.id.lstS, clock * 0.4f)
+            size(R.id.label, 8.3f * s)
+            size(R.id.gmst, 10f * s)
+            size(R.id.season, 10.4f * s)
+            size(R.id.objs, 8.1f * s)
+            size(R.id.sunl, 8.1f * s)
+            for (v in intArrayOf(R.id.local, R.id.sunset, R.id.dark, R.id.moon)) size(v, 8.6f * s)
+
+            color(R.id.label, 0.65f)
+            color(R.id.lstHM, 1f)
+            color(R.id.lstS, 0.8f)
+            color(R.id.gmst, 0.62f)
+            color(R.id.season, 1f)
+            color(R.id.objs, 0.68f)
+            color(R.id.sunl, 0.68f)
+            for (v in intArrayOf(R.id.local, R.id.sunset, R.id.dark, R.id.moon)) color(v, 0.72f)
+
+            vis(R.id.extra, !compact)
+            vis(R.id.objs, !compact)
+            vis(R.id.sunl, !compact)
+            vis(R.id.gmst, !compact)
+            vis(R.id.season, !compact)
+
+            val orbitDp = if (compact) 0.7f * h else minOf(0.32f * h, 0.2f * w)
+            if (Build.VERSION.SDK_INT >= 31) {
+                rv.setViewLayoutWidth(R.id.orbit, orbitDp, TypedValue.COMPLEX_UNIT_DIP)
+                rv.setViewLayoutHeight(R.id.orbit, orbitDp, TypedValue.COMPLEX_UNIT_DIP)
+            }
+
+            // tap widget = ganti warna: putih -> merah -> cyan
+            val pi = PendingIntent.getBroadcast(
+                ctx, 0,
+                Intent(ctx, LstWidgetProvider::class.java).setAction(ACTION_TOGGLE),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            rv.setOnClickPendingIntent(R.id.root, pi)
+
+            m.updateAppWidget(id, rv)
+        }
+    }
+
+    /** Dipanggil tiap detik oleh TickService: hanya teks jam yang dikirim (ringan). */
+    fun tick(ctx: Context) {
+        val now = System.currentTimeMillis()
+        if (now / 60000 != lastMinute) {
+            full(ctx)
+            return
+        }
+        val m = AppWidgetManager.getInstance(ctx)
+        val all = ids(ctx, m)
+        if (all.isEmpty()) return
+        val jd = Astro.julianDate(now)
+        val gmst = Astro.gmstHours(jd)
+        val lst = Astro.lstHours(gmst, Prefs.lon(ctx))
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_lst)
+        applyTime(rv, lst, gmst)
+        m.partiallyUpdateAppWidget(all, rv)
+    }
+}

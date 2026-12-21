@@ -129,12 +129,35 @@ object Astro {
         return if (names.isEmpty()) "--" else names.joinToString(" · ")
     }
 
+    private class Star(val name: String, val raH: Double, val decDeg: Double)
+
+    // Bintang favorit: nama, RA (jam), Dec (derajat)
+    private val STARS = arrayOf(
+        Star("Altair", 19.8464, 8.8683),
+        Star("Fomalhaut", 22.9608, -29.6222)
+    )
+
+    /** Tinggi sekarang dan jam transit (melintasi meridian) berikutnya, waktu lokal. */
+    fun starsInfo(now: Long, lat: Double, lon: Double): String {
+        val lst = lstHours(gmstHours(julianDate(now)), lon)
+        return STARS.joinToString("\n") { s ->
+            val h = mod(lst - s.raH, 24.0) * 15.0 * RAD
+            val alt = asin(
+                sin(lat * RAD) * sin(s.decDeg * RAD) + cos(lat * RAD) * cos(s.decDeg * RAD) * cos(h)
+            ) / RAD
+            val dH = mod(s.raH - lst, 24.0) / 1.00273790935        // jam sideris -> jam matahari
+            val t = now + (dH * 3600000.0).toLong()
+            val a = Math.round(alt).toInt()
+            s.name.padEnd(9) + (if (a >= 0) "+" else "") + a + "° | transit " + hm(t)
+        }
+    }
+
     private val DOW = arrayOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
     private val MON = arrayOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
     class Slow(
         val local: String, val sunset: String, val dark: String, val moon: String,
-        val objs: String, val sunl: String, val earthLonRad: Double
+        val objs: String, val sunl: String, val stars: String, val earthLonRad: Double
     )
 
     /** Info yang cukup di-update sekali per menit. */
@@ -153,6 +176,7 @@ object Astro {
             moon = "MOON " + moonInfo(jd),
             objs = bestAt21(now, lat, lon),
             sunl = sunl,
+            stars = starsInfo(now, lat, lon),
             earthLonRad = (sp.lam + 180.0) * RAD
         )
     }

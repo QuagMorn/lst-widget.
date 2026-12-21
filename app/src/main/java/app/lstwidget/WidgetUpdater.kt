@@ -66,6 +66,7 @@ object WidgetUpdater {
             rv.setTextViewText(R.id.season, "Best at 21:00")
             rv.setTextViewText(R.id.objs, slow.objs)
             rv.setTextViewText(R.id.sunl, slow.sunl)
+            rv.setTextViewText(R.id.stars, slow.stars)
             rv.setTextViewText(R.id.local, slow.local)
             rv.setTextViewText(R.id.sunset, slow.sunset)
             rv.setTextViewText(R.id.dark, slow.dark)
@@ -80,6 +81,7 @@ object WidgetUpdater {
             size(R.id.season, 10.4f * s)
             size(R.id.objs, 8.1f * s)
             size(R.id.sunl, 8.1f * s)
+            size(R.id.stars, 8f * s)
             for (v in intArrayOf(R.id.local, R.id.sunset, R.id.dark, R.id.moon)) size(v, 8.6f * s)
 
             color(R.id.label, 0.65f)
@@ -89,15 +91,17 @@ object WidgetUpdater {
             color(R.id.season, 1f)
             color(R.id.objs, 0.68f)
             color(R.id.sunl, 0.68f)
+            color(R.id.stars, 0.7f)
             for (v in intArrayOf(R.id.local, R.id.sunset, R.id.dark, R.id.moon)) color(v, 0.72f)
 
             vis(R.id.extra, !compact)
             vis(R.id.objs, !compact)
             vis(R.id.sunl, !compact)
             vis(R.id.gmst, !compact)
+            vis(R.id.stars, !compact)
             vis(R.id.season, !compact)
 
-            val orbitDp = if (compact) 0.7f * h else minOf(0.32f * h, 0.2f * w)
+            val orbitDp = if (compact) 0.7f * h else minOf(0.38f * h, 0.22f * w)
             if (Build.VERSION.SDK_INT >= 31) {
                 rv.setViewLayoutWidth(R.id.orbit, orbitDp, TypedValue.COMPLEX_UNIT_DIP)
                 rv.setViewLayoutHeight(R.id.orbit, orbitDp, TypedValue.COMPLEX_UNIT_DIP)

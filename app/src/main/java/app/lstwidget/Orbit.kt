@@ -16,22 +16,38 @@ object Orbit {
         cv.scale(size / 116f, size / 116f)       // ruang gambar 100 unit + margin 8 di tiap sisi
         cv.translate(8f, 8f)
 
+        val ringHalo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 3.6f
+            color = 0x70000000
+        }
+        cv.drawCircle(50f, 50f, 40f, ringHalo)
         val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 1.6f
-            color = Themes.withAlpha(p.c, 0.4f)
+            strokeWidth = 1.8f
+            color = Themes.withAlpha(p.c, 0.75f)
         }
         cv.drawCircle(50f, 50f, 40f, ring)
 
-        val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Themes.withAlpha(p.c, 0.55f)
-            textSize = 8f
+        // label bulan: ada halo gelap tipis supaya terbaca di atas wallpaper ramai
+        val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2.6f
+            color = 0xB0000000.toInt()
+            textSize = 9.5f
             textAlign = Paint.Align.CENTER
         }
-        cv.drawText("Dec", 50f, 30f, tp)
-        cv.drawText("Mar", 28f, 53f, tp)
-        cv.drawText("Sep", 72f, 53f, tp)
-        cv.drawText("Jun", 50f, 76f, tp)
+        val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Themes.withAlpha(p.c, 0.9f)
+            textSize = 9.5f
+            textAlign = Paint.Align.CENTER
+        }
+        for ((label, x, y) in listOf(
+            Triple("Dec", 50f, 31f), Triple("Mar", 27f, 54f), Triple("Sep", 73f, 54f), Triple("Jun", 50f, 77f)
+        )) {
+            cv.drawText(label, x, y, halo)
+            cv.drawText(label, x, y, tp)
+        }
 
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         fill.color = p.sun

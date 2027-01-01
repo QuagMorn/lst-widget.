@@ -12,6 +12,27 @@ import android.widget.RemoteViews
 
 object WidgetUpdater {
     const val ACTION_TOGGLE = "app.lstwidget.TOGGLE_COLOR"
+    const val ACTION_RESTART = "app.lstwidget.RESTART_TICK"
+
+    // cache bitmap: orbit diperbarui tiap 30 menit, ikon bulan hanya saat fase/warna berubah
+    private var orbitKey = ""
+    private var orbitBmp: android.graphics.Bitmap? = null
+    private var moonKey = ""
+    private var moonBmp: android.graphics.Bitmap? = null
+
+    private fun orbitFor(jd: Double, mode: String, pal: Palette): android.graphics.Bitmap {
+        val key = mode + "|" + (jd * 48.0).toLong()       // 1/48 hari = 30 menit
+        val c = orbitBmp
+        if (c != null && key == orbitKey) return c
+        return Orbit.draw(jd, pal).also { orbitBmp = it; orbitKey = key }
+    }
+
+    private fun moonFor(ph: Double, litRight: Boolean, mode: String, pal: Palette): android.graphics.Bitmap {
+        val key = mode + "|" + litRight + "|" + Math.round(ph * 200.0)
+        val c = moonBmp
+        if (c != null && key == moonKey) return c
+        return MoonIcon.draw(ph, litRight, pal).also { moonBmp = it; moonKey = key }
+    }
 
     @Volatile
     private var lastMinute = -1L
@@ -39,14 +60,18 @@ object WidgetUpdater {
         lastMinute = now / 60000
         val lon = Prefs.lon(ctx)
         val lat = Prefs.lat(ctx)
-        val pal = Themes.palette(Prefs.mode(ctx))
+        // auto: putih siang hari, merah saat langit benar-benar gelap (Matahari < -18 derajat)
+        val mode = Prefs.mode(ctx).let {
+            if (it == "auto") (if (Astro.sunAltitudeDeg(now, lat, lon) < -18.0) "red" else "white") else it
+        }
+        val pal = Themes.palette(mode)
         val jd = Astro.julianDate(now)
         val gmst = Astro.gmstHours(jd)
         val lst = Astro.lstHours(gmst, lon)
         val slow = Astro.slow(now, lat, lon)
-        val bmp = Orbit.draw(jd, pal)
+        val bmp = orbitFor(jd, mode, pal)
         val waxing = slow.moonPh < 0.5
-        val moonBmp = MoonIcon.draw(slow.moonPh, waxing != (lat < 0), pal)   // belahan selatan: sisi terang terbalik
+        val moonBmp = moonFor(slow.moonPh, waxing != (lat < 0), mode, pal)   // belahan selatan: sisi terang terbalik
 
         for (id in all) {
             val opt = m.getAppWidgetOptions(id)
@@ -69,8 +94,7 @@ object WidgetUpdater {
             rv.setTextViewText(R.id.objs, slow.objs)
             rv.setTextViewText(R.id.sunl, slow.sunl)
             rv.setTextViewText(R.id.stars, slow.stars)
-            rv.setTextViewText(R.id.local, slow.local)
-            rv.setTextViewText(R.id.sunset, slow.sunset)
+            rv.setTextViewText(R.id.sun, slow.sun)
             rv.setTextViewText(R.id.dark, slow.dark)
             rv.setTextViewText(R.id.moon, slow.moon)
             rv.setImageViewBitmap(R.id.orbit, bmp)
@@ -89,7 +113,7 @@ object WidgetUpdater {
             size(R.id.objs, 8.1f * s)
             size(R.id.sunl, 8.1f * s)
             size(R.id.stars, 8f * s)
-            for (v in intArrayOf(R.id.local, R.id.sunset, R.id.dark, R.id.moon)) size(v, 8.6f * s)
+            for (v in intArrayOf(R.id.sun, R.id.dark, R.id.moon)) size(v, 8.6f * s)
 
             color(R.id.label, 0.65f)
             color(R.id.lstHM, 1f)
@@ -99,7 +123,7 @@ object WidgetUpdater {
             color(R.id.objs, 0.68f)
             color(R.id.sunl, 0.68f)
             color(R.id.stars, 0.7f)
-            for (v in intArrayOf(R.id.local, R.id.sunset, R.id.dark, R.id.moon)) color(v, 0.72f)
+            for (v in intArrayOf(R.id.sun, R.id.dark, R.id.moon)) color(v, 0.72f)
 
             vis(R.id.extra, !compact)
             vis(R.id.objs, !compact)
@@ -114,13 +138,22 @@ object WidgetUpdater {
                 rv.setViewLayoutHeight(R.id.orbit, orbitDp, TypedValue.COMPLEX_UNIT_DIP)
             }
 
-            // tap widget = ganti warna: putih -> merah -> cyan
-            val pi = PendingIntent.getBroadcast(
-                ctx, 0,
-                Intent(ctx, LstWidgetProvider::class.java).setAction(ACTION_TOGGLE),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            // tap widget = ganti warna: auto -> putih -> merah -> cyan
+            rv.setOnClickPendingIntent(
+                R.id.root,
+                PendingIntent.getBroadcast(ctx, 0, Intent(ctx, LstWidgetProvider::class.java).setAction(ACTION_TOGGLE), flags)
             )
-            rv.setOnClickPendingIntent(R.id.root, pi)
+            // tap area jam = jalankan ulang service detik (tap dari user boleh memulai foreground service)
+            rv.setOnClickPendingIntent(
+                R.id.left,
+                PendingIntent.getBroadcast(ctx, 1, Intent(ctx, LstWidgetProvider::class.java).setAction(ACTION_RESTART), flags)
+            )
+            // tap baris bawah = buka app pengaturan
+            rv.setOnClickPendingIntent(
+                R.id.extra,
+                PendingIntent.getActivity(ctx, 2, Intent(ctx, MainActivity::class.java), flags)
+            )
 
             m.updateAppWidget(id, rv)
         }

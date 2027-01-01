@@ -47,9 +47,18 @@ object Astro {
         return SunPos(L, lam, ra, dec, r)
     }
 
-    class SunEvents(val sunset: Long?, val dusk: Long?, val dawn: Long?)
+    /** Tinggi Matahari (derajat) di atas horizon pada saat [now]. */
+    fun sunAltitudeDeg(now: Long, lat: Double, lon: Double): Double {
+        val jd = julianDate(now)
+        val sp = sunPos(jd)
+        val lst = lstHours(gmstHours(jd), lon)
+        val h = (lst * 15.0 - sp.ra) * RAD
+        return asin(sin(lat * RAD) * sin(sp.dec) + cos(lat * RAD) * cos(sp.dec) * cos(h)) / RAD
+    }
 
-    /** Sunset & twilight astronomis (matahari -18 derajat). Akurasi ~1-2 menit. */
+    class SunEvents(val sunrise: Long?, val sunset: Long?, val dusk: Long?, val dawn: Long?)
+
+    /** Sunrise, sunset & twilight astronomis (matahari -18 derajat). Akurasi ~1-2 menit. */
     fun sunEvents(now: Long, lat: Double, lon: Double): SunEvents {
         val zone = ZoneId.systemDefault()
         val date = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
@@ -65,7 +74,7 @@ object Astro {
         }
         val a = ev(-0.833)
         val b = ev(-18.0)
-        return SunEvents(a?.second, b?.second, b?.first)
+        return SunEvents(a?.first, a?.second, b?.second, b?.first)
     }
 
     fun hm(ms: Long?): String {
@@ -74,14 +83,71 @@ object Astro {
         return p2(z.hour) + ":" + p2(z.minute)
     }
 
-    /** Fase bulan 0..1 (0 = baru, 0.5 = purnama), dari siklus sinodik rata-rata. */
-    fun moonPhase(jd: Double): Double = mod(jd - 2451550.1, 29.530588853) / 29.530588853
+    class MoonPos(val lam: Double, val ra: Double, val dec: Double, val par: Double)
 
-    fun moonInfo(jd: Double): String {
-        val syn = 29.530588853
-        val age = mod(jd - 2451550.1, syn)
-        val ill = Math.round((1 - cos(2 * Math.PI * age / syn)) / 2 * 100).toInt()
-        return "$ill% " + (if (age < syn / 2) "WAX" else "WAN")
+    /**
+     * Posisi Bulan, rumus presisi rendah Astronomical Almanac (akurasi ~0,3 derajat).
+     * lam = bujur ekliptika, ra/dec dalam derajat, par = paralaks horizontal (derajat).
+     */
+    fun moonPos(jd: Double): MoonPos {
+        val t = (jd - 2451545.0) / 36525.0
+        fun s(a: Double) = sin(a * RAD)
+        fun c(a: Double) = cos(a * RAD)
+        val lam = mod(
+            218.32 + 481267.881 * t + 6.29 * s(135.0 + 477198.87 * t) - 1.27 * s(259.3 - 413335.36 * t) +
+                0.66 * s(235.7 + 890534.22 * t) + 0.21 * s(269.9 + 954397.74 * t) -
+                0.19 * s(357.5 + 35999.05 * t) - 0.11 * s(186.5 + 966404.03 * t), 360.0
+        )
+        val beta = 5.13 * s(93.3 + 483202.02 * t) + 0.28 * s(228.2 + 960400.89 * t) -
+            0.28 * s(318.3 + 6003.15 * t) - 0.17 * s(217.6 - 407332.21 * t)
+        val par = 0.9508 + 0.0518 * c(135.0 + 477198.87 * t) + 0.0095 * c(259.3 - 413335.36 * t) +
+            0.0078 * c(235.7 + 890534.22 * t) + 0.0028 * c(269.9 + 954397.74 * t)
+        val eps = (23.4393 - 0.0130042 * t) * RAD
+        val l = lam * RAD
+        val b = beta * RAD
+        val x = cos(b) * cos(l)
+        val y = cos(b) * sin(l) * cos(eps) - sin(b) * sin(eps)
+        val z = cos(b) * sin(l) * sin(eps) + sin(b) * cos(eps)
+        return MoonPos(lam, mod(atan2(y, x) / RAD, 360.0), asin(z) / RAD, par)
+    }
+
+    /** Fase bulan 0..1 dari elongasi Bulan-Matahari (0 = baru, 0.5 = purnama). */
+    fun moonPhase(jd: Double): Double = mod(moonPos(jd).lam - sunPos(jd).lam, 360.0) / 360.0
+
+    private fun moonAltExcess(jd: Double, lat: Double, lon: Double): Double {
+        val m = moonPos(jd)
+        val lst = lstHours(gmstHours(jd), lon)
+        val h = (lst * 15.0 - m.ra) * RAD
+        val alt = asin(sin(lat * RAD) * sin(m.dec * RAD) + cos(lat * RAD) * cos(m.dec * RAD) * cos(h)) / RAD
+        return alt - (0.7275 * m.par - 0.5667)          // tinggi standar terbit/terbenam Bulan
+    }
+
+    /** Moonrise dan moonset berikutnya dalam 26 jam ke depan; tanda + berarti besok. */
+    fun moonRiseSet(now: Long, lat: Double, lon: Double): String {
+        val zone = ZoneId.systemDefault()
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        fun fmt(ms: Long?): String {
+            if (ms == null) return "--:--"
+            val day = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+            return hm(ms) + (if (day.isAfter(today)) "+" else "")
+        }
+        val stepMs = 600000L
+        var riseT: Long? = null
+        var setT: Long? = null
+        var prevT = now
+        var prev = moonAltExcess(julianDate(prevT), lat, lon)
+        for (k in 1..156) {
+            val t = now + k * stepMs
+            val v = moonAltExcess(julianDate(t), lat, lon)
+            val frac = if (v != prev) -prev / (v - prev) else 0.0
+            val cross = prevT + (frac * stepMs).toLong()
+            if (riseT == null && prev < 0 && v >= 0) riseT = cross
+            if (setT == null && prev >= 0 && v < 0) setT = cross
+            if (riseT != null && setT != null) break
+            prevT = t
+            prev = v
+        }
+        return "rise " + fmt(riseT) + " set " + fmt(setT)
     }
 
     private val CONS = arrayOf(
@@ -155,34 +221,30 @@ object Astro {
         }
     }
 
-    private val DOW = arrayOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-    private val MON = arrayOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+    private fun moonPercent(jd: Double): Int =
+        Math.round((1 - cos(2 * Math.PI * moonPhase(jd))) / 2 * 100).toInt()
 
     class Slow(
-        val local: String, val sunset: String, val dark: String, val moon: String,
-        val objs: String, val sunl: String, val stars: String, val earthLonRad: Double,
+        val sun: String, val dark: String, val moon: String,
+        val objs: String, val sunl: String, val stars: String,
         val moonPh: Double
     )
 
     /** Info yang cukup di-update sekali per menit. */
     fun slow(now: Long, lat: Double, lon: Double): Slow {
-        val z = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
         val jd = julianDate(now)
         val sp = sunPos(jd)
         val ev = sunEvents(now, lat, lon)
-        val local = p2(z.hour) + ":" + p2(z.minute) + " · " + DOW[z.dayOfWeek.value - 1] + " " +
-            z.dayOfMonth + " " + MON[z.monthValue - 1]
-        val sunl = "Sun: " + sunConstellation(sp.lam) + " " + String.format(java.util.Locale.US, "%.2f", sp.r) + "AU"
+        val pct = moonPercent(jd)
+        val moonLine = "Moon".padEnd(10) + "$pct%".padStart(4) + " | " + moonRiseSet(now, lat, lon)
         return Slow(
-            local = local,
-            sunset = "SET " + hm(ev.sunset),
+            sun = "SUN " + hm(ev.sunrise) + "–" + hm(ev.sunset),
             dark = "DARK " + hm(ev.dusk) + "–" + hm(ev.dawn),
-            moon = Math.round((1 - cos(2 * Math.PI * moonPhase(jd))) / 2 * 100).toString() + "%",
+            moon = "$pct%",
             moonPh = moonPhase(jd),
             objs = bestAt21(now, lat, lon),
-            sunl = sunl,
-            stars = starsInfo(now, lat, lon),
-            earthLonRad = (sp.lam + 180.0) * RAD
+            sunl = "Sun: " + sunConstellation(sp.lam) + " " + String.format(java.util.Locale.US, "%.2f", sp.r) + "AU",
+            stars = starsInfo(now, lat, lon) + "\n" + moonLine
         )
     }
 }

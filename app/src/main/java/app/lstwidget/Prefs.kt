@@ -5,7 +5,7 @@ import android.content.Context
 class Palette(val c: Int, val sun: Int, val earth: Int)
 
 object Themes {
-    val order = listOf("white", "red", "cyan")
+    val order = listOf("auto", "white", "red", "cyan")
 
     fun palette(mode: String): Palette = when (mode) {
         "red" -> Palette(0xFFFF3B30.toInt(), 0xFFFF3B30.toInt(), 0xFFFF3B30.toInt())     // night vision
@@ -22,7 +22,7 @@ object Prefs {
     fun lon(c: Context): Double = sp(c).getString("lon", null)?.toDoubleOrNull() ?: 107.22
     fun lat(c: Context): Double = sp(c).getString("lat", null)?.toDoubleOrNull() ?: -6.83
     fun name(c: Context): String = sp(c).getString("name", null) ?: "CIANJUR"
-    fun mode(c: Context): String = sp(c).getString("mode", null) ?: "white"
+    fun mode(c: Context): String = sp(c).getString("mode", null) ?: "auto"
 
     fun save(c: Context, lon: Double, lat: Double, name: String) {
         sp(c).edit().putString("lon", lon.toString()).putString("lat", lat.toString())

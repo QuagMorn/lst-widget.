@@ -31,6 +31,10 @@ class LstWidgetProvider : AppWidgetProvider() {
         if (intent.action == WidgetUpdater.ACTION_TOGGLE) {
             Prefs.cycleMode(context)
             WidgetUpdater.full(context)
+        } else if (intent.action == WidgetUpdater.ACTION_RESTART) {
+            ServiceStarter.start(context)
+            WidgetUpdater.full(context)
+            android.widget.Toast.makeText(context, "Detik dijalankan ulang", android.widget.Toast.LENGTH_SHORT).show()
         } else {
             super.onReceive(context, intent)
         }

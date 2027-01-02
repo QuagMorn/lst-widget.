@@ -59,7 +59,7 @@ class MainActivity : Activity() {
         }
 
         col.addView(label("LST Widget", 24f))
-        col.addView(label("Widget Local Sidereal Time. Tahan Home Screen, pilih Widget, lalu cari \"LST Widget\" (ukuran 4x2). Tap widget untuk ganti warna, tap jam untuk restart detik, tap baris bawah untuk buka app. Auto = putih siang, merah saat malam gelap (Matahari di bawah -18°).", 13f))
+        col.addView(label("Widget Local Sidereal Time. Tahan Home Screen, pilih Widget, lalu cari \"LST Widget\" (ukuran 4x2). Tap widget untuk ganti warna, tap jam untuk restart detik, tap baris bawah untuk buka app. Auto = putih siang, merah saat malam gelap (Matahari di bawah -18°). Adaptif = teks gelap di wallpaper terang, putih di wallpaper gelap.", 13f))
 
         col.addView(label("Bujur (Timur = +, Barat = -)"))
         val etLon = field("107.22", Prefs.lon(this).toString(), true)
@@ -87,7 +87,7 @@ class MainActivity : Activity() {
 
         col.addView(label("Warna"))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        for ((name, mode) in listOf("Auto" to "auto", "Putih" to "white", "Merah" to "red", "Cyan" to "cyan")) {
+        for ((name, mode) in listOf("Auto" to "auto", "Adaptif" to "adaptif", "Putih" to "white", "Merah" to "red", "Cyan" to "cyan")) {
             row.addView(
                 button(name) {
                     Prefs.setMode(this, mode)

@@ -2,13 +2,14 @@ package app.lstwidget
 
 import android.content.Context
 
-class Palette(val c: Int, val sun: Int, val earth: Int)
+class Palette(val c: Int, val sun: Int, val earth: Int, val darkText: Boolean = false)
 
 object Themes {
-    val order = listOf("auto", "white", "red", "cyan")
+    val order = listOf("auto", "adaptif", "white", "red", "cyan")
 
     fun palette(mode: String): Palette = when (mode) {
         "red" -> Palette(0xFFFF3B30.toInt(), 0xFFFF3B30.toInt(), 0xFFFF3B30.toInt())     // night vision
+        "dark" -> Palette(0xFF15171A.toInt(), 0xFFC98A00.toInt(), 0xFF0F5FC2.toInt(), true)   // teks gelap untuk wallpaper terang
         "cyan" -> Palette(0xFF00A8B5.toInt(), 0xFF00A8B5.toInt(), 0xFF00A8B5.toInt())
         else -> Palette(0xFFFFFFFF.toInt(), 0xFFF6C744.toInt(), 0xFF4DA3FF.toInt())
     }

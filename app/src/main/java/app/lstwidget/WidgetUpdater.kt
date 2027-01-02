@@ -15,6 +15,9 @@ object WidgetUpdater {
     const val ACTION_RESTART = "app.lstwidget.RESTART_TICK"
 
     // cache bitmap: orbit diperbarui tiap 30 menit, ikon bulan hanya saat fase/warna berubah
+    @Volatile
+    private var lightLayout = false
+
     private var orbitKey = ""
     private var orbitBmp: android.graphics.Bitmap? = null
     private var moonKey = ""
@@ -62,9 +65,14 @@ object WidgetUpdater {
         val lat = Prefs.lat(ctx)
         // auto: putih siang hari, merah saat langit benar-benar gelap (Matahari < -18 derajat)
         val mode = Prefs.mode(ctx).let {
-            if (it == "auto") (if (Astro.sunAltitudeDeg(now, lat, lon) < -18.0) "red" else "white") else it
+            when (it) {
+                "auto" -> if (Astro.sunAltitudeDeg(now, lat, lon) < -18.0) "red" else "white"
+                "adaptif" -> if (WallpaperTone.isLight(ctx)) "dark" else "white"
+                else -> it
+            }
         }
         val pal = Themes.palette(mode)
+        lightLayout = pal.darkText
         val jd = Astro.julianDate(now)
         val gmst = Astro.gmstHours(jd)
         val lst = Astro.lstHours(gmst, lon)
@@ -82,7 +90,7 @@ object WidgetUpdater {
             val s = minOf(w / 360f, h / 180f).coerceIn(0.5f, 2.2f)
             val compact = w.toFloat() / h > 3f       // widget 4x1: ringkas
 
-            val rv = RemoteViews(ctx.packageName, R.layout.widget_lst)
+            val rv = RemoteViews(ctx.packageName, if (pal.darkText) R.layout.widget_lst_light else R.layout.widget_lst)
             applyTime(rv, lst, gmst)
 
             fun size(viewId: Int, dp: Float) = rv.setTextViewTextSize(viewId, TypedValue.COMPLEX_UNIT_DIP, dp)
@@ -172,7 +180,7 @@ object WidgetUpdater {
         val jd = Astro.julianDate(now)
         val gmst = Astro.gmstHours(jd)
         val lst = Astro.lstHours(gmst, Prefs.lon(ctx))
-        val rv = RemoteViews(ctx.packageName, R.layout.widget_lst)
+        val rv = RemoteViews(ctx.packageName, if (lightLayout) R.layout.widget_lst_light else R.layout.widget_lst)
         applyTime(rv, lst, gmst)
         m.partiallyUpdateAppWidget(all, rv)
     }
